@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Github Actions Comment Deleter
 // @namespace    https://github.com/MattFaz/Userscripts
-// @version      1.06
+// @version      1.08
 // @description  Delete all Github Actions bot comments and resolve review threads
 // @author       https://github.com/MattFaz
 // @match        https://github.com/*
@@ -83,16 +83,25 @@
   }
 
   async function resolveAllComments() {
-    // React PR layout: one icon button per unresolved thread, labelled only by aria-label
-    const selector = 'button[data-dd-action-name="pull_requests.thread.resolve"]';
-    const total = document.querySelectorAll(selector).length;
+    // GitHub ships several PR layouts with different markup, so match on the button label instead of classes.
+    // Exact match keeps out "Unresolve" and our own "Resolve All Comments" button.
+    const isResolveLabel = (s) => /^resolve( conversation| thread)?$/i.test((s || "").trim());
+    const findButtons = () =>
+      Array.from(document.querySelectorAll("button")).filter(
+        (b) =>
+          !b.disabled &&
+          (b.matches('[data-dd-action-name="pull_requests.thread.resolve"]') ||
+            isResolveLabel(b.textContent) ||
+            isResolveLabel(b.getAttribute("aria-label")))
+      );
+    const total = findButtons().length;
 
     console.log(`Found ${total} resolve buttons`);
 
     // Re-query each time because React re-renders the thread list after every resolve
     for (let i = 0; i < total; i++) {
       try {
-        const button = document.querySelector(selector);
+        const button = findButtons()[0];
         if (!button) break;
         button.click();
         await new Promise((resolve) => setTimeout(resolve, 1000));
